@@ -1,0 +1,50 @@
+name: Sea Alerts & 6 AM Brief
+
+on:
+  schedule:
+    # Runs every 30 minutes (UTC). The script handles Asia/Kuwait 6:00 AM timing internally.
+    - cron: "*/30 * * * *"
+  workflow_dispatch: # lets you click "Run workflow" manually to test
+
+permissions:
+  contents: write # needed so the workflow can commit brief_state.json
+
+concurrency:
+  group: sea-alerts-state
+  cancel-in-progress: false
+
+jobs:
+  run-alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run morning_brief_and_sea.py
+        env:
+          NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          STATE_FILE: brief_state.json
+          TZ_NAME: Asia/Kuwait
+          LAT: "29.3375"
+          LON: "47.9758"
+        run: python3 morning_brief_and_sea.py
+
+      - name: Save updated state back to repo
+        run: |
+          if [ -f brief_state.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add brief_state.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update brief_state.json [skip ci]"
+              git push
+            fi
+          fi
